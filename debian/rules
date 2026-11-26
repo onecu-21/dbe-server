@@ -1,0 +1,31 @@
+#!/usr/bin/make -f
+
+export GOCACHE := $(CURDIR)/debian/.gocache
+export GOPATH := $(CURDIR)/debian/.gopath
+export GOTOOLCHAIN := local
+export GOFLAGS := -trimpath -buildvcs=false
+export CGO_ENABLED := 0
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	go build -o debian/build/dbe-server ./cmd/dbe-server
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	go test ./...
+endif
+
+override_dh_auto_install:
+
+override_dh_auto_clean:
+	rm -rf debian/build debian/.gocache debian/.gopath
+
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym
+
+# dwz does not understand Go's DWARF.
+override_dh_dwz:

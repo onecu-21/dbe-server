@@ -1,0 +1,9 @@
+/debian/build/
+/debian/.gocache/
+/debian/.gopath/
+/debian/.debhelper/
+/debian/dbe-server/
+/debian/files
+/debian/*.substvars
+/debian/*.debhelper
+/debian/debhelper-build-stamp

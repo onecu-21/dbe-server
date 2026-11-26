@@ -1,0 +1,15 @@
+Source: dbe-server
+Section: misc
+Priority: optional
+Maintainer: DBE Project <dbe-devel@invalid>
+Build-Depends: debhelper-compat (= 13), golang-go (>= 2:1.24~)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: dbe-server
+Architecture: any
+Depends: ${misc:Depends}, ${shlibs:Depends}
+Description: DBE Server - internal *.localhost services
+ Serves DBE's internal domains (desktop.localhost, app.localhost,
+ file.localhost, config.localhost, shell.localhost) on the loopback
+ interface.

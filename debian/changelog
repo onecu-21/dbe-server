@@ -1,0 +1,5 @@
+dbe-server (0.1.0) unstable; urgency=medium
+
+  * M0: dbe-server serves /usr/desktop as desktop.localhost.
+
+ -- DBE Project <dbe-devel@invalid>  Thu, 26 Nov 2026 12:00:00 +0900
