@@ -1,0 +1,59 @@
+name: Release
+
+# Pushing a v<major>.<minor>.<patch> tag runs the full CI and publishes a GitHub
+# release only if every CI job passes.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag must match the version in debian/changelog
+        run: |
+          version=$(head -1 debian/changelog | sed -E 's/^[^ ]+ \(([^)]+)\).*/\1/')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match debian/changelog version $version" >&2
+            exit 1
+          fi
+
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: [verify-version, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dbe-server-deb
+          path: out
+      - name: Checksums
+        run: |
+          (cd out && sha256sum -- * > SHA256SUMS.txt)
+          ls -l out
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'NOTES'
+          Debian package for DBE (trixie). It was built by CI, and the release is only published when all CI jobs pass.
+
+          - Intel64 (amd64) only.
+
+          Verify downloads with `SHA256SUMS.txt`.
+          NOTES
+          sed -i 's/^          //' notes.md
+          gh release create "$GITHUB_REF_NAME" out/* \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --generate-notes \
+            --verify-tag

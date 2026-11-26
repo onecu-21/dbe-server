@@ -1,0 +1,81 @@
+name: Nightly build
+
+# Build dev and, if it passes the full CI, overwrite the rolling `nightly`
+# prerelease. Skipped when dev has not changed since the last nightly, unless the
+# run was started by hand. Called by nightly-trigger.yml.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-publish
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+      sha: ${{ steps.diff.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+      - id: diff
+        run: |
+          head=$(git rev-parse HEAD)
+          echo "sha=$head" >> "$GITHUB_OUTPUT"
+          last=$(git rev-parse -q --verify "refs/tags/nightly^{commit}" || true)
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$last" != "$head" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No new commits since the last nightly ($last); skipping."
+          fi
+
+  ci:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.check.outputs.sha }}
+
+  publish:
+    needs: [check, ci]
+    if: needs.check.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dbe-server-deb
+          path: out
+      - name: Checksums
+        run: |
+          (cd out && sha256sum -- * > SHA256SUMS.txt)
+          ls -l out
+      - name: Overwrite the nightly prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          {
+            echo "Unreleased build of \`dev\` at ${SHA} ($(date -u +'%Y-%m-%d %H:%M UTC')). It replaces the previous nightly every time, so older nightlies are not kept. For a stable build, use the latest numbered release."
+            echo
+            echo "- The package was built by CI on Debian trixie, and this is only published when all CI jobs pass."
+            echo "- Intel64 (amd64) only."
+            echo
+            echo "Verify downloads with \`SHA256SUMS.txt\`."
+          } > notes.md
+          gh release delete nightly --yes --cleanup-tag || true
+          gh release create nightly out/* \
+            --title "Nightly" \
+            --notes-file notes.md \
+            --prerelease \
+            --latest=false \
+            --target "$SHA"

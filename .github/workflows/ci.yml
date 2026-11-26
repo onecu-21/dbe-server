@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build instead of the one that triggered the caller
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  # github.workflow is the caller's name when this runs via workflow_call, so a
+  # nightly or release run never cancels the push/PR run on the same ref.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Platform coverage
+#
+# DBE supports Intel64 (amd64) only, so everything is built and tested on
+# x64 Linux runners. The package is built on Debian trixie, the release DBE
+# is based on.
+
+jobs:
+  go:
+    name: Go (fmt, vet, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Not gofmt-formatted:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  deb:
+    name: Debian package (amd64)
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential debhelper dpkg-dev golang-go ca-certificates git
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          path: src
+      # dh_auto_test runs the Go tests again with Debian's Go toolchain.
+      - name: Build
+        run: |
+          cd src
+          dpkg-buildpackage -b -us -uc
+          mkdir -p ../dist
+          mv ../*.deb ../dist/
+          ls -l ../dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dbe-server-deb
+          path: dist/*.deb
+          if-no-files-found: error
