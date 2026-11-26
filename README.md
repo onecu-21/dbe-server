@@ -2,6 +2,8 @@
 
 DBE Server: the internal `*.localhost` services, in Go. License: GPL-2.0-or-later.
 
+Supported hardware: **Intel64 (amd64) only.**
+
 | Path | Package | What |
 |---|---|---|
 | `cmd/dbe-server` | `dbe-server` | Serves the internal `*.localhost` domains on loopback |

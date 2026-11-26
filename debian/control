@@ -7,7 +7,7 @@ Standards-Version: 4.7.0
 Rules-Requires-Root: no
 
 Package: dbe-server
-Architecture: any
+Architecture: amd64
 Depends: ${misc:Depends}, ${shlibs:Depends}
 Description: DBE Server - internal *.localhost services
  Serves DBE's internal domains (desktop.localhost, app.localhost,
